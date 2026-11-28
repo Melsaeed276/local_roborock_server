@@ -118,7 +118,7 @@ def perform_camera_preflight(*, api: Any, stack_server: str, country_domain: str
     turn = status["turn"]
     if turn.get("mode") == "disabled":
         raise RuntimeError("Camera preflight failed: TURN is disabled. Configure provided or external mode first.")
-    # Firmware varies: Saros uses country_domain, Qrevo a87 uses token.r.
+    # Firmware varies: Saros a144 uses country_domain; Qrevo a87 and a117 use token.r.
     endpoints = camera_bootstrap_endpoints(stack_server=stack_server, country_domain=country_domain, model=model)
     for host, port in endpoints:
         label = f"https://{host}:{port}/iot.roborock.com/fwapi/createca"
@@ -142,11 +142,16 @@ def perform_camera_preflight(*, api: Any, stack_server: str, country_domain: str
         output.write("Provided TURN is running. Also enable its UDP listener and relay port mappings; TLS checks do not verify UDP media connectivity.\n")
 
 
+# a117: Qrevo Master 02.28.26 report (#173) used a short token.r and a normal
+# region; a hostname in country_domain prevented onboarding.
+_TOKEN_R_CAMERA_MODELS = frozenset({"roborock.vacuum.a87", "roborock.vacuum.a117"})
+
+
 def camera_bootstrap_endpoints(*, stack_server: str, country_domain: str, model: str = "") -> list[tuple[str, int]]:
     """Check the observed firmware input; unknown models conservatively need both."""
     endpoints: list[tuple[str, int]] = []
     inputs = [("token.r", stack_server), ("country_domain", country_domain)]
-    if model == "roborock.vacuum.a87":
+    if model in _TOKEN_R_CAMERA_MODELS:
         inputs = inputs[:1]
     elif model == "roborock.vacuum.a144":
         inputs = inputs[1:]

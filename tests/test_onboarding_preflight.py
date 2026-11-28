@@ -81,6 +81,7 @@ def test_initial_configuration_defers_camera_checks_until_device_selection(monke
 @pytest.mark.parametrize(("model", "token", "country", "endpoint"), [
     ("roborock.vacuum.a144", "roborock.example.com:555/", "api-vac.cc/", ("api-vac.cc", 443)),
     ("roborock.vacuum.a87", "vac.cc:556/", "api-vac.cc/", ("vac.cc", 556)),
+    ("roborock.vacuum.a117", "vac.cc:556/", "api-vac.cc/", ("vac.cc", 556)),
 ])
 def test_selected_model_only_requires_observed_camera_endpoint(monkeypatch, model, token, country, endpoint):
     calls = []
@@ -91,6 +92,24 @@ def test_selected_model_only_requires_observed_camera_endpoint(monkeypatch, mode
     )
     assert [(c["host"], c["port"]) for c in calls] == [endpoint]
     assert calls[0]["allow_insecure_tls"] is False
+
+
+def test_a117_camera_bootstrap_uses_token_r_with_normal_region() -> None:
+    # Qrevo Master 02.28.26 report (#173): short token.r and a normal region;
+    # a hostname in country_domain prevented onboarding.
+    assert onboarding_shared.camera_bootstrap_endpoints(
+        stack_server="vac.cc:556/", country_domain="eu", model="roborock.vacuum.a117",
+    ) == [("vac.cc", 556)]
+
+
+def test_a117_normal_region_keeps_ordinary_pairing_free_of_camera_checks(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: calls.append(kw))
+    onboarding_shared.perform_camera_preflight(
+        api=_FakeApi(_camera_status(mode="disabled")), stack_server="vac.cc:556/",
+        country_domain="eu", model="roborock.vacuum.a117", output=StringIO(),
+    )
+    assert calls == []
 
 
 @pytest.mark.parametrize("value", ["vac.cc:555", "too-long.example:555/", "123456789012345"])

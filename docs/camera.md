@@ -27,7 +27,8 @@ Saros 20X uses `token.r`, unlike the Saros 10R above. A Qrevo Master report says
 that putting a hostname in `country_domain` prevented onboarding; that setup used
 a short `token.r` and a normal region instead.
 
-After device selection, onboarding checks the observed input for a87 and a144.
+After device selection, onboarding checks the observed input for a87, a117
+(`token.r`) and a144 (`country_domain`).
 For an unknown model or a new vacuum whose model is not known yet, it checks
 both inputs conservatively; configure both endpoints or first identify the model.
 The initial configuration check only tests the API and MQTT listeners. Camera
