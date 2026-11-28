@@ -130,6 +130,75 @@ def test_a117_opt_in_camera_preflight_validates_token_r_with_normal_region(monke
     ]
 
 
+def test_a117_opt_in_camera_preflight_stops_after_trusted_tls_failure(monkeypatch) -> None:
+    tls_calls, route_calls = [], []
+
+    def fail_tls(**kwargs):
+        tls_calls.append(kwargs)
+        raise RuntimeError("TLS certificate verification failed for camera endpoint")
+
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", fail_tls)
+    monkeypatch.setattr(onboarding_shared, "_probe_camera_response", lambda **kw: route_calls.append(kw))
+    status = _camera_status()
+    status["turn"].update(host="relay.example", port=3478)
+
+    with pytest.raises(RuntimeError, match="Camera bootstrap preflight failed.*TLS certificate verification failed"):
+        onboarding_shared.perform_camera_preflight(
+            api=_FakeApi(status), stack_server="vac.cc:556/", country_domain="eu",
+            model="roborock.vacuum.a117", output=StringIO(), camera_preflight=True,
+        )
+
+    assert [(c["host"], c["port"], c["allow_insecure_tls"], c["label"]) for c in tls_calls] == [
+        ("vac.cc", 556, False, "https://vac.cc:556/iot.roborock.com/fwapi/createca"),
+    ]
+    assert route_calls == []
+
+
+def test_a117_opt_in_camera_preflight_propagates_createca_route_failure(monkeypatch) -> None:
+    route_calls = []
+
+    def fail_route(**kwargs):
+        route_calls.append(kwargs)
+        raise RuntimeError("Camera bootstrap route check failed")
+
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: None)
+    monkeypatch.setattr(onboarding_shared, "_probe_camera_response", fail_route)
+    status = _camera_status()
+    status["turn"].update(host="relay.example", port=5349)
+
+    with pytest.raises(RuntimeError, match="Camera bootstrap preflight failed.*route check failed"):
+        onboarding_shared.perform_camera_preflight(
+            api=_FakeApi(status), stack_server="vac.cc:556/", country_domain="eu",
+            model="roborock.vacuum.a117", output=StringIO(), camera_preflight=True,
+        )
+
+    assert route_calls == [{
+        "label": "https://vac.cc:556/iot.roborock.com/fwapi/createca",
+        "expected_host": "relay.example",
+        "expected_port": 5349,
+    }]
+
+
+def test_a117_opt_in_camera_preflight_rejects_createca_turn_endpoint_mismatch(monkeypatch) -> None:
+    from io import BytesIO
+
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: None)
+    monkeypatch.setattr(onboarding_shared, "_probe_camera_response", _ACTUAL_CAMERA_RESPONSE_PROBE)
+    monkeypatch.setattr(
+        onboarding_shared.request,
+        "urlopen",
+        lambda *a, **kw: BytesIO(b'{"code":200,"data":{"url":"turn:other-relay.example:3478"}}'),
+    )
+    status = _camera_status()
+    status["turn"].update(host="relay.example", port=3478)
+
+    with pytest.raises(RuntimeError, match="Camera bootstrap preflight failed.*verify proxy routing and TURN configuration"):
+        onboarding_shared.perform_camera_preflight(
+            api=_FakeApi(status), stack_server="vac.cc:556/", country_domain="eu",
+            model="roborock.vacuum.a117", output=StringIO(), camera_preflight=True,
+        )
+
+
 def _status_without_turn() -> dict:
     status = _camera_status()
     del status["turn"]
