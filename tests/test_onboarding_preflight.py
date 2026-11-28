@@ -105,11 +105,60 @@ def test_a117_camera_bootstrap_uses_token_r_with_normal_region() -> None:
 def test_a117_normal_region_keeps_ordinary_pairing_free_of_camera_checks(monkeypatch) -> None:
     calls = []
     monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: calls.append(kw))
+    api = _FakeApi(_camera_status(mode="disabled"))
     onboarding_shared.perform_camera_preflight(
-        api=_FakeApi(_camera_status(mode="disabled")), stack_server="vac.cc:556/",
+        api=api, stack_server="vac.cc:556/",
         country_domain="eu", model="roborock.vacuum.a117", output=StringIO(),
     )
     assert calls == []
+    assert api.status_calls == 0
+
+
+def test_a117_opt_in_camera_preflight_validates_token_r_with_normal_region(monkeypatch) -> None:
+    tls_calls, route_calls = [], []
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: tls_calls.append(kw))
+    monkeypatch.setattr(onboarding_shared, "_probe_camera_response", lambda **kw: route_calls.append(kw))
+    status = _camera_status()
+    status["turn"].update(host="relay.example", port=3478)
+    onboarding_shared.perform_camera_preflight(
+        api=_FakeApi(status), stack_server="vac.cc:556/", country_domain="eu",
+        model="roborock.vacuum.a117", output=StringIO(), camera_preflight=True,
+    )
+    assert [(c["host"], c["port"], c["allow_insecure_tls"]) for c in tls_calls] == [("vac.cc", 556, False)]
+    assert [(c["label"], c["expected_host"], c["expected_port"]) for c in route_calls] == [
+        ("https://vac.cc:556/iot.roborock.com/fwapi/createca", "relay.example", 3478),
+    ]
+
+
+def _status_without_turn() -> dict:
+    status = _camera_status()
+    del status["turn"]
+    return status
+
+
+@pytest.mark.parametrize(("status", "message"), [
+    (_camera_status(mode="disabled"), "TURN is disabled"),
+    (_status_without_turn(), "update it before camera onboarding"),
+    (_camera_status(mode="bogus"), "update it before camera onboarding"),
+    (_camera_status(mode="provided", running=False), "provided TURN relay is not running"),
+])
+def test_a117_opt_in_camera_preflight_rejects_unusable_turn(monkeypatch, status, message) -> None:
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: None)
+    with pytest.raises(RuntimeError, match=message):
+        onboarding_shared.perform_camera_preflight(
+            api=_FakeApi(status), stack_server="vac.cc:556/", country_domain="eu",
+            model="roborock.vacuum.a117", output=StringIO(), camera_preflight=True,
+        )
+
+
+@pytest.mark.parametrize("model", ["roborock.vacuum.a144", ""])
+def test_opt_in_camera_preflight_rejects_normal_region_for_country_domain_models(monkeypatch, model) -> None:
+    monkeypatch.setattr(onboarding_shared, "_probe_tls_endpoint", lambda **kw: None)
+    with pytest.raises(ValueError, match="Camera country_domain must include a trailing slash"):
+        onboarding_shared.perform_camera_preflight(
+            api=_FakeApi(_camera_status()), stack_server="vac.cc:556/", country_domain="eu",
+            model=model, output=StringIO(), camera_preflight=True,
+        )
 
 
 @pytest.mark.parametrize("value", ["vac.cc:555", "too-long.example:555/", "123456789012345"])

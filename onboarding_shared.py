@@ -106,10 +106,13 @@ def perform_onboarding_preflight(
 
 
 def perform_camera_preflight(*, api: Any, stack_server: str, country_domain: str,
-                             model: str, output: TextIO) -> None:
+                             model: str, output: TextIO, camera_preflight: bool = False) -> None:
     # Defer firmware-specific checks until a device is selected. Ordinary pairing
-    # may coexist with TURN configured for another robot.
-    if "/" not in country_domain:
+    # may coexist with TURN configured for another robot, so a normal region
+    # (no trailing slash) skips camera checks unless the user explicitly opts in.
+    # With the opt-in, token.r models such as a117 keep their normal region and
+    # are still validated; country_domain models fail on the normal region.
+    if not camera_preflight and "/" not in country_domain:
         return
     status = api.get_status()
     services = _service_map_from_status(status)

@@ -35,6 +35,48 @@ def test_gui_keep_waiting_preserves_session_and_does_not_resend(monkeypatch) -> 
     assert api.deleted == ["same-session"]
 
 
+def test_gui_camera_preflight_payload_is_opt_in_and_preserves_country_domain() -> None:
+    import start_onboarding_gui as gui
+    base = {"server": "api-vac.cc:556", "admin_password": "pw", "ssid": "IOT",
+            "wifi_password": "pw", "country_domain": "eu"}
+    assert gui.ConfigPayload(**base).model_dump()["camera_preflight"] is False
+    assert gui._build_config_from_payload(base).camera_preflight is False
+    payload = gui.ConfigPayload(**base, camera_preflight=True).model_dump()
+    cfg = gui._build_config_from_payload(payload)
+    assert cfg.camera_preflight is True
+    assert cfg.country_domain == "eu"
+
+
+def test_gui_ui_sends_camera_preflight_checkbox() -> None:
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "ui.html").read_text(encoding="utf-8")
+    assert 'type="checkbox" id="cfg-camera-preflight"' in html
+    assert 'camera_preflight: $("cfg-camera-preflight").checked' in html
+
+
+@pytest.mark.parametrize("opt_in", [False, True])
+def test_gui_device_selection_forwards_camera_preflight_opt_in(monkeypatch, opt_in) -> None:
+    import start_onboarding_gui as gui
+    config = gui._build_config_from_payload({
+        "server": "api-vac.cc:556", "admin_password": "pw", "ssid": "IOT",
+        "wifi_password": "pw", "country_domain": "eu", "camera_preflight": opt_in,
+    })
+    calls = []
+    def record(**kw):
+        calls.append(kw)
+        raise RuntimeError("stop before pairing")
+    monkeypatch.setattr(gui, "perform_camera_preflight", record)
+    monkeypatch.setattr(gui, "_state", gui._SharedState())
+    monkeypatch.setattr(gui, "_wait_for_command", lambda *a, **kw: ("reselect", {}))
+    class Api:
+        def start_session(self, **kw):
+            raise AssertionError("pairing must not start after a failed camera preflight")
+    gui._run_onboarding_for_device(Api(), config, {"duid": "q", "name": "Q", "model": "roborock.vacuum.a117"})
+    assert [(c["model"], c["country_domain"], c["camera_preflight"]) for c in calls] == [
+        ("roborock.vacuum.a117", "eu", opt_in),
+    ]
+
+
 def test_gui_edit_config_unwinds_wait_without_sending(monkeypatch) -> None:
     import start_onboarding_gui as gui
     monkeypatch.setattr(gui, "_state", gui._SharedState(pending_command="edit_config"))

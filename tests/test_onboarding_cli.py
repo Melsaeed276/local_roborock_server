@@ -164,6 +164,43 @@ def test_guided_onboarding_happy_path(monkeypatch: pytest.MonkeyPatch, config: G
     assert "The vacuum is connected to the local server." in output.getvalue()
 
 
+def test_camera_preflight_cli_option_is_opt_in_and_preserves_country_domain() -> None:
+    from start_onboarding import build_parser
+
+    base = ["--server", "api-vac.cc:556", "--admin-password", "pw", "--ssid", "IOT",
+            "--password", "pw", "--timezone", "Europe/Berlin", "--country-domain", "eu"]
+    assert build_parser().parse_args(base).camera_preflight is False
+    args = build_parser().parse_args([*base, "--camera-preflight"])
+    cfg = prompt_for_config(args)
+    assert cfg.camera_preflight is True
+    assert cfg.country_domain == "eu"
+    assert cfg.stack_server == "vac.cc:556/"
+
+
+@pytest.mark.parametrize("opt_in", [False, True])
+def test_guided_onboarding_forwards_camera_preflight_opt_in(
+    monkeypatch: pytest.MonkeyPatch, config: GuidedOnboardingConfig, opt_in: bool,
+) -> None:
+    import start_onboarding
+
+    calls = []
+    def record(**kw):
+        calls.append(kw)
+        raise RuntimeError("stop before pairing")
+    monkeypatch.setattr(start_onboarding, "perform_camera_preflight", record)
+    answers = iter(["1", "quit"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    config.camera_preflight = opt_in
+    api = FakeApi(devices=[{"duid": "q", "name": "Q", "model": "roborock.vacuum.a117", "onboarding": {}}],
+                  baseline_statuses=[])
+    assert run_guided_onboarding(config=config, api=api, send_onboarding=lambda *a, **kw: True,
+                                 output=StringIO(), sleep_fn=lambda _s: None) == 0
+    assert [(c["model"], c["country_domain"], c["camera_preflight"]) for c in calls] == [
+        ("roborock.vacuum.a117", "us", opt_in),
+    ]
+    assert api.started_duids == []
+
+
 def test_choose_device_empty_list_offers_new_vacuum(monkeypatch: pytest.MonkeyPatch) -> None:
     output = StringIO()
     answers = iter(["new"])

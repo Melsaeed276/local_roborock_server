@@ -27,10 +27,37 @@ Saros 20X uses `token.r`, unlike the Saros 10R above. A Qrevo Master report says
 that putting a hostname in `country_domain` prevented onboarding; that setup used
 a short `token.r` and a normal region instead.
 
-After device selection, onboarding checks the observed input for a87, a117
-(`token.r`) and a144 (`country_domain`).
-For an unknown model or a new vacuum whose model is not known yet, it checks
-both inputs conservatively; configure both endpoints or first identify the model.
+Camera checks run after device selection, and only in two cases:
+
+- `country_domain` is a camera hostname (it ends with `/`, for example one set
+  through the camera-domain option); or
+- you opt in explicitly with `--camera-preflight` (CLI) or the **Validate
+  camera bootstrap** checkbox (GUI).
+
+With a normal region such as `eu` or `us` and no opt-in, onboarding performs
+**no** camera checks, even if TURN is enabled on the server. Ordinary pairing
+is unaffected. Enabling TURN does not turn camera checks on by itself.
+
+When checks run, onboarding tests the input observed for that model: `token.r`
+for a87 and a117, `country_domain` for a144. Unknown models, and new vacuums
+whose model is not known yet, are checked on both inputs. With the opt-in and a
+normal region, a117 keeps its region and only `token.r` is checked. An a144 or
+unknown model fails, because a normal region is not a valid camera bootstrap
+hostname. The same applies to "New vacuum", where the model is not known yet.
+To use the opt-in for a fresh Qrevo Master, pick its listed a117 entry instead,
+or leave the opt-in off. Checked: TURN status from the server (it fails if TURN is disabled,
+missing or unknown, or if the provided relay is not running), trusted TLS on the
+bootstrap endpoint, and the createca route response. UDP media connectivity is
+not checked.
+
+Example for a Qrevo Master (a117), keeping the normal region:
+
+```sh
+uv run start_onboarding.py --server api-vac.cc:556 --country-domain eu --camera-preflight
+```
+
+The a117 rule is based on one report for firmware `02.28.26` (#173). Firmware
+`02.29.48` and later have **not** been validated for this bootstrap path.
 The initial configuration check only tests the API and MQTT listeners. Camera
 checks always verify certificates, even if the CLI's insecure option is used
 for the admin connection. A Saros can use a short camera domain with a longer

@@ -299,6 +299,7 @@ class GuidedOnboardingConfig:
     cst: str
     country_domain: str
     allow_insecure_tls: bool = False
+    camera_preflight: bool = False
 
 
 class ApiReachabilityError(RuntimeError):
@@ -447,6 +448,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip TLS certificate verification for the admin API and MQTT preflight checks.",
     )
+    parser.add_argument(
+        "--camera-preflight",
+        action="store_true",
+        help=(
+            "Validate camera bootstrap (TURN status, trusted TLS, createca route) for the selected "
+            "vacuum even when --country-domain is a normal region. Use for token.r models such as "
+            "Qrevo Master (a117); camera TLS is always verified regardless of --allow-insecure-tls."
+        ),
+    )
     return parser
 
 
@@ -494,6 +504,7 @@ def prompt_for_config(args: argparse.Namespace, output: TextIO = sys.stdout) -> 
         cst=cst,
         country_domain=country_domain,
         allow_insecure_tls=bool(args.allow_insecure_tls),
+        camera_preflight=bool(getattr(args, "camera_preflight", False)),
     )
 
 
@@ -702,7 +713,8 @@ def run_guided_onboarding(
         try:
             perform_camera_preflight(api=api, stack_server=config.stack_server,
                                      country_domain=config.country_domain,
-                                     model=str(selected.get("model") or ""), output=output)
+                                     model=str(selected.get("model") or ""), output=output,
+                                     camera_preflight=config.camera_preflight)
         except (RuntimeError, ValueError) as exc:
             output.write(f"Camera preflight failed: {exc}\nChoose another vacuum or quit to edit the settings.\n")
             continue

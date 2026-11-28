@@ -89,6 +89,10 @@ The `country-domain` parameter sets the regional/country domain code inside the 
   ```
 - **What to enter**: Roborock's cloud regional domains are `eu`, `us`, `cn`, and `ru`. For European users, use `eu`.
 
+## Camera Bootstrap Check (`--camera-preflight`)
+
+This option is off by default. Pass `--camera-preflight` to check camera bootstrap after you select a vacuum and before pairing starts, even when `--country-domain` is a normal region. Use it for `token.r` models such as Qrevo Master (a117). Those models keep the normal region (for example `eu`). The check covers TURN status, trusted TLS on the `token.r` host and port, and the createca route. Pairing does not start if the check fails. Without this option, camera checks run only when `country_domain` is a camera hostname. Enabling TURN on the server does not turn the check on. In the GUI, use the **Validate camera bootstrap for the selected vacuum** checkbox on the Configure form. See [Camera](camera.md) for details. The a117 behavior is based on firmware `02.28.26`; firmware `02.29.48` has not been validated.
+
 ## CST Examples
 
 Eastern Time (US): `EST5EDT,M3.2.0,M11.1.0`
@@ -152,7 +156,7 @@ The server is not reachable from your LAN. The token is included in the launch U
 
 The UI shows a stepper across the top and walks you through five phases:
 
-1. **Configure.** Fill in the server host, admin password, your home Wi-Fi SSID and password, timezone, and country domain. The POSIX TZ string and country domain are auto-derived from the timezone if you leave them blank. Same fields as the CLI, just in a form.
+1. **Configure.** Fill in the server host, admin password, your home Wi-Fi SSID and password, timezone, and country domain. The POSIX TZ string and country domain are auto-derived from the timezone if you leave them blank. Same fields as the CLI, just in a form. The optional **Validate camera bootstrap for the selected vacuum** checkbox is the GUI equivalent of `--camera-preflight`.
 2. **Select vacuum.** The script logs into the main server and lists the known vacuums with pills showing whether each has a public key, is connected, and how many query samples it has. Click one to start a session.
 3. **Send onboarding.** Reset the vacuum's Wi-Fi, join its hotspot on this machine, then click "Send onboarding packet". The script sends the cfgwifi packet to `192.168.8.1` over the hotspot.
 4. **Reconnect and poll.** Switch back to your normal Wi-Fi. The UI waits for the main server to become reachable again (up to two minutes), then polls every few seconds for up to five minutes. That five-minute window is for the vacuum to make progress, not a deadline for you to reconnect instantly. If you know you are already back online, click "I'm back online, skip the wait".

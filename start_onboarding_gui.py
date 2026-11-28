@@ -309,6 +309,7 @@ class GuidedOnboardingConfig:
     timezone: str
     cst: str
     country_domain: str
+    camera_preflight: bool = False
 
 
 class RemoteOnboardingApi:
@@ -662,6 +663,7 @@ def _build_config_from_payload(payload: dict[str, Any]) -> GuidedOnboardingConfi
         timezone=timezone,
         cst=cst,
         country_domain=country_domain,
+        camera_preflight=bool(payload.get("camera_preflight", False)),
     )
 
 
@@ -773,7 +775,8 @@ def _run_onboarding_for_device(
         try:
             perform_camera_preflight(api=api, stack_server=config.stack_server,
                                      country_domain=config.country_domain,
-                                     model=str(device.get("model") or ""), output=_log)
+                                     model=str(device.get("model") or ""), output=_log,
+                                     camera_preflight=config.camera_preflight)
             break
         except Exception as exc:
             _set_phase("error", error_message=str(exc), target={"name": name, "duid": duid})
@@ -1109,6 +1112,7 @@ class ConfigPayload(BaseModel):
     timezone: str = ""
     country_domain: str = ""
     camera_domain: str = ""
+    camera_preflight: bool = False
     cst: str = ""
 
 
